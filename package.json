@@ -1,12 +1,14 @@
 {
   "name": "hr-crm-trivesa",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
+  "description": "Trivesa CRM - HR Management System Frontend",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint . --ext .js,.jsx",
+    "export": "next export"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
@@ -26,5 +28,9 @@
     "eslint": "^9",
     "eslint-config-next": "16.2.4",
     "tailwindcss": "^4.2.2"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
   }
 }

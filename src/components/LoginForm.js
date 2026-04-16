@@ -2,80 +2,113 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { authAPI, APIError } from '@/lib/api';
 
 export default function LoginForm() {
-
-    const router = useRouter();
+  const router = useRouter();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState('admin');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  // Add this useEffect block
+  // Check if user is already logged in
   useEffect(() => {
     const token = localStorage.getItem('token');
     const role = localStorage.getItem('role');
 
-    // If a token exists, the user is already logged in. 
-    // Redirect them away from the login page immediately.
-    if (token) {
-      if (role === 'superadmin') {
-        router.replace('/dashboard/super');
-      } else {
-        router.replace('/dashboard/admin');
-      }
+    if (token && role) {
+      const redirectPath = role === 'superadmin' ? '/dashboard/super' : '/dashboard/admin';
+      router.replace(redirectPath);
     }
   }, [router]);
+
+  const validateForm = () => {
+    // Email validation
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!email || !emailRegex.test(email)) {
+      setError('Please enter a valid email address');
+      return false;
+    }
+
+    // Password validation
+    if (!password || password.length < 6) {
+      setError('Password must be at least 6 characters');
+      return false;
+    }
+
+    return true;
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setSuccess('');
+
+    // Client-side validation
+    if (!validateForm()) {
+      return;
+    }
+
     setLoading(true);
 
     try {
-      const response = await fetch('http://localhost:5000/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, role }),
-      });
+      // Use API client for login
+      const response = await authAPI.login(email.toLowerCase(), password);
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        setError(data.message || 'Login failed');
-        setLoading(false);
-        return;
+      if (!response.success || !response.data) {
+        throw new Error('Invalid response from server');
       }
 
-      localStorage.setItem('token', data.token);
-      localStorage.setItem('role', data.role);
+      const { token, role, userId } = response.data;
+
+      // Validate response data
+      if (!token || !role) {
+        throw new Error('Missing authentication data');
+      }
+
+      // Store authentication data securely
+      localStorage.setItem('token', token);
+      localStorage.setItem('role', role);
+      localStorage.setItem('userId', userId);
+
       setSuccess('Login successful! Redirecting...');
 
+      // Redirect after short delay
       setTimeout(() => {
-        window.location.href = data.role === 'superadmin' ? '/dashboard/super' : '/dashboard/admin';
-      }, 1000);
+        const redirectPath = role === 'superadmin' ? '/dashboard/super' : '/dashboard/admin';
+        router.replace(redirectPath);
+      }, 500);
+
     } catch (err) {
-      setError('Network error. Make sure backend is running on port 5000.');
+      if (err instanceof APIError) {
+        if (err.status === 401) {
+          setError('Invalid email or password');
+        } else if (err.status === 408) {
+          setError('Request timeout. Please try again.');
+        } else if (err.status === 0) {
+          setError('Network error. Please check your connection and ensure the backend is running.');
+        } else {
+          setError(err.message || 'Login failed');
+        }
+      } else {
+        setError('An unexpected error occurred. Please try again.');
+      }
+      console.error('Login error:', err);
+    } finally {
       setLoading(false);
     }
   };
 
   return (
-    // Changed background to a soft warm/neutral tone to make the white card pop like the image
     <div className="flex min-h-screen items-center justify-center bg-[#f8f6f4] p-4">
-      
       <div className="w-full max-w-[420px]">
-        {/* Card Container with the signature left border */}
         <div className="bg-white rounded-xl shadow-xl overflow-hidden border-l-[8px] border-[#0796fe]">
           
           {/* Header Section */}
           <div className="pt-10 pb-6 px-8 flex flex-col items-center text-center">
-            {/* Top Icon matching the reference */}
             <div className="w-16 h-16 bg-[#e6f4ff] rounded-full flex items-center justify-center mb-5">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-8 h-8 text-[#0796fe]">
                 <path fillRule="evenodd" d="M7.5 6a4.5 4.5 0 1 1 9 0 4.5 4.5 0 0 1-9 0ZM3.751 20.105a8.25 8.25 0 0 1 16.498 0 .75.75 0 0 1-.437.695A18.683 18.683 0 0 1 12 22.5c-2.786 0-5.433-.608-7.812-1.7a.75.75 0 0 1-.437-.695Z" clipRule="evenodd" />
@@ -86,13 +119,19 @@ export default function LoginForm() {
           </div>
 
           <div className="px-8 pb-8">
-            {error && <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm text-center">{error}</div>}
-            {success && <div className="mb-4 p-3 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm text-center">{success}</div>}
+            {error && (
+              <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
+                {error}
+              </div>
+            )}
+            {success && (
+              <div className="mb-4 p-3 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm">
+                {success}
+              </div>
+            )}
 
             <form onSubmit={handleSubmit} className="space-y-5">
               
-           
-
               {/* Email Input */}
               <div className="space-y-1.5">
                 <label className="block text-sm font-semibold text-gray-700">Email Address</label>
@@ -108,7 +147,8 @@ export default function LoginForm() {
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="Enter your email"
                     required
-                    className="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0796fe] focus:border-transparent text-sm transition-all bg-gray-50/50"
+                    disabled={loading}
+                    className="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0796fe] focus:border-transparent text-sm transition-all bg-gray-50/50 disabled:bg-gray-100 disabled:cursor-not-allowed"
                   />
                 </div>
               </div>
@@ -123,17 +163,19 @@ export default function LoginForm() {
                     </svg>
                   </div>
                   <input
-                    type={showPassword ? "text" : "password"}
+                    type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
                     required
-                    className="w-full pl-10 pr-12 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0796fe] focus:border-transparent text-sm transition-all bg-gray-50/50"
+                    disabled={loading}
+                    className="w-full pl-10 pr-12 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0796fe] focus:border-transparent text-sm transition-all bg-gray-50/50 disabled:bg-gray-100 disabled:cursor-not-allowed"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 focus:outline-none"
+                    disabled={loading}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 focus:outline-none disabled:cursor-not-allowed"
                   >
                     {showPassword ? (
                       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88" /></svg>
@@ -148,14 +190,14 @@ export default function LoginForm() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full bg-[#0796fe] hover:bg-[#0680d9] disabled:bg-blue-300 text-white font-medium py-3 rounded-lg transition-all shadow-md mt-2"
+                className="w-full bg-[#0796fe] hover:bg-[#0680d9] disabled:bg-blue-300 text-white font-medium py-3 rounded-lg transition-all shadow-md mt-2 disabled:cursor-not-allowed"
               >
                 {loading ? 'Signing in...' : 'Sign In'}
               </button>
             </form>
           </div>
 
-          {/* Footer Area matching reference */}
+          {/* Footer Area */}
           <div className="bg-gray-50 border-t border-gray-100 px-8 py-5 text-center">
             <p className="text-[11px] text-gray-400 font-medium tracking-wide mb-3">
               PROTECTED BY TRIVESA SECURE SYSTEM © {new Date().getFullYear()}
